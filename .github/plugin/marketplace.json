@@ -2,15 +2,15 @@
   "name": "agent-harness",
   "owner": { "name": "LaetitiaMa1410" },
   "metadata": {
-    "description": "Versioned agent harness. Add with a tag to pin: copilot plugin marketplace add LaetitiaMa1410/agent-harness#v1.0.0",
-    "version": "1.0.0"
+    "description": "Versioned agent harness. Add with a tag to pin: copilot plugin marketplace add LaetitiaMa1410/agent-harness#v1.1.0",
+    "version": "1.1.0"
   },
   "plugins": [
     {
       "name": "agent-harness",
       "source": "./",
       "description": "Planner, dev, tester, reviewer, security and harness-optimizer agents plus process skills.",
-      "version": "1.0.0"
+      "version": "1.1.0"
     }
   ]
 }

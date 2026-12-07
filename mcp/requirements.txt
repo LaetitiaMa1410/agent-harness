@@ -1,0 +1,5 @@
+# MCP server + CLI + setup page (python 3.12+). The GitHub App code is shared with the runner (runner/github_app.py).
+mcp==2.3.0
+azure-identity==1.27.0
+PyJWT==2.15.1
+cryptography==50.0.2

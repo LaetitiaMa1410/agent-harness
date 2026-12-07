@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.1.0
+
+Job service: start agent runs from outside GitHub Actions.
+
+- `mcp/`: MCP server (`start_job`, `get_status`, `cancel`) and CLI. A task becomes a GitHub issue, then an ACA job execution runs with the pinned runner image. Repo allowlist; stateless (`job_id` = execution name). Setup page `setup_secrets.py` creates the GitHub App from a manifest and stores the credentials as job secrets.
+- `runner/job.py`: job entrypoint (clone, `plan`, then `dev` per task). `runner/github_app.py`: GitHub App installation tokens (one repo, fresh per step) instead of a PAT for clone, push, issues and PRs.
+- Runner image: GitHub CLI (checksum-verified), PyJWT and cryptography. `run_agent.py` uses `AGENT_RUN_URL` as the run link outside Actions.
+- Terraform module `agent-jobs` (ACA environment + manual job, identity with AcrPull, job secrets as placeholders, Container Apps Jobs Operator for operators) and the root `infra/terraform/agent-jobs`.
+- CI runs the `mcp` tests and validates the `agent-jobs` root.
+
 ## v1.0.0
 
 First release as its own repo. Layer (a) of the harness from `LaetitiaMa1410/claude-apps-gateway-azure` at commit `41d576d9685f19bc9dc98fe7e259b0d6ca8eee4e` (`harness-v1.0`+), made generic:
