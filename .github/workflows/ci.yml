@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: pip install -q pytest==8.4.2 pyyaml==6.0.2 -r runner/requirements-job.txt
+      - run: pip install -q pytest==8.4.2 pyyaml==6.0.2 -r runner/requirements-job.txt -r mcp/requirements.txt
       - run: python3 -m pytest -q runner evals mcp
       - run: python3 evals/lint_harness.py .
       - name: manifests are valid JSON with one version
@@ -46,7 +46,7 @@ jobs:
           done
 
   image:
-    # Validates the runner image with `az acr build --no-push` (no Docker on the runner).
+    # Validates the runner and MCP server images with `az acr build --no-push` (no Docker on the runner).
     # Runs only when Azure is configured (repo variable SANDBOX_ACR) and not for fork PRs.
     if: vars.SANDBOX_ACR != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
@@ -68,3 +68,7 @@ jobs:
         env:
           ACR: ${{ vars.SANDBOX_ACR }}
         run: az acr build -r "${ACR%%.*}" -f runner/Dockerfile --build-arg HARNESS_VERSION=ci --no-push -t agent-harness-runner:ci .
+      - name: MCP server image builds
+        env:
+          ACR: ${{ vars.SANDBOX_ACR }}
+        run: az acr build -r "${ACR%%.*}" -f mcp/Dockerfile --no-push -t agent-harness-mcp:ci .

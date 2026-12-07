@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.2.0
+
+Hosted job service: the MCP server runs on ACA with Entra sign-in.
+
+- `mcp/server.py`: hosted mode (`ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `MCP_PUBLIC_URL`) with OAuth protected-resource metadata (RFC 9728), `/healthz`, host/origin checks, stateless streamable HTTP. Audit log per call; the Entra caller is recorded in the issue.
+- `mcp/entra_auth.py`: Entra v2 access token validation (signature, issuer, audience, tenant, scope `Jobs.Run`, app role `Jobs.Operator`).
+- Image `<SANDBOX_ACR>/agent-harness-mcp:vX.Y.Z` (+ `:vX`), built by `release.yml` with `az acr build`; CI checks the build.
+- Terraform module `agent-jobs-mcp` (app registration prepared for OAuth connectors, identity, Container App) wired into the root `agent-jobs`. Module `agent-jobs`: new outputs, `workload_profile_name` declared (no change in Azure).
+
 ## v1.1.0
 
 Job service: start agent runs from outside GitHub Actions.

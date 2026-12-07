@@ -6,6 +6,14 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 5.12"
     }
+    azuread = {
+      source  = "hashicorp/azuread"
+      version = "~> 3.0"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.6"
+    }
   }
 }
 
@@ -14,3 +22,6 @@ provider "azurerm" {
   features {}
   subscription_id = var.subscription_id
 }
+
+# Entra app registration of the hosted MCP server (modules/agent-jobs-mcp). Same tenant as the subscription.
+provider "azuread" {}

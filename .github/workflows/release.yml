@@ -65,6 +65,13 @@ jobs:
             -t "agent-harness-runner:v$VERSION" -t "agent-harness-runner:v${VERSION%%.*}" .
           echo "IMAGE=$image" >> "$GITHUB_ENV"
           echo "CLI=$cli" >> "$GITHUB_ENV"
+      - name: build and push MCP server image (az acr build)
+        env:
+          VERSION: ${{ inputs.version }}
+          ACR: ${{ vars.SANDBOX_ACR }}
+        run: |
+          az acr build -r "${ACR%%.*}" -f mcp/Dockerfile \
+            -t "agent-harness-mcp:v$VERSION" -t "agent-harness-mcp:v${VERSION%%.*}" .
       - name: tag and release
         env:
           VERSION: ${{ inputs.version }}
@@ -82,5 +89,6 @@ jobs:
           **Artifacts**
           - Plugin: \`copilot plugin marketplace add $GITHUB_REPOSITORY#v$VERSION\` → \`copilot plugin install agent-harness@agent-harness\`
           - Runner image: \`$IMAGE:v$VERSION\` (ACR, Copilot CLI $CLI)
+          - MCP server image: \`${IMAGE%-runner}-mcp:v$VERSION\` (ACR, hosted job service)
           - Workflows: \`uses: $GITHUB_REPOSITORY/.github/workflows/agent-run.yml@v$VERSION\`"
           echo "Released v$VERSION ($major moved)" >> "$GITHUB_STEP_SUMMARY"

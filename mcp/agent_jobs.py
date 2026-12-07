@@ -113,10 +113,11 @@ def check_job_id(job_id: str) -> str:
     return job_id
 
 
-def issue_for(task: str, requested_by: str, version: str) -> dict:
+def issue_for(task: str, requested_by: str, version: str, requested_via: str | None = None) -> dict:
     first = task.splitlines()[0].strip()
     title = first if len(first) <= 80 else first[:77].rstrip() + "..."
-    body = (f"{task}\n\n---\n_Requested by @{requested_by} via the agent-harness job service "
+    via = f" (signed in as `{requested_via.replace('`', '')}`)" if requested_via else ""
+    body = (f"{task}\n\n---\n_Requested by @{requested_by}{via} via the agent-harness job service "
             f"(harness {version}). The planner writes a spec, the dev agent opens one PR per task._")
     return {"title": title, "body": body}
 
@@ -215,13 +216,13 @@ class AgentJobs:
         return self._app_creds
 
     def start_job(self, repo: str, task: str, harness_version: str | None = None,
-                  requested_by: str | None = None) -> dict:
+                  requested_by: str | None = None, requested_via: str | None = None) -> dict:
         repo = check_repo(repo, self.s.allowed_repos)
         task = check_task(task)
         version = normalize_version(harness_version) if harness_version else self.s.default_version
         actor = check_login(requested_by or self.s.requested_by)
         job = self.arm.call("GET", self.s.job_id)  # fail before the issue exists if Azure access is missing
-        issue = self.gh.call("POST", f"/repos/{repo}/issues", repo, issue_for(task, actor, version))
+        issue = self.gh.call("POST", f"/repos/{repo}/issues", repo, issue_for(task, actor, version, requested_via))
         template = start_template(job["properties"]["template"], f"{self.s.runner_repo}:{version}",
                                   {"JOB_REPO": repo, "JOB_ISSUE": str(issue["number"]), "JOB_REQUESTED_BY": actor,
                                    "HARNESS_VERSION": version})
