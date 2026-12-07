@@ -50,13 +50,15 @@ The reusable workflows check out the harness at the caller's pinned ref (`job.wo
 | `runner/run_agent.py` | Control plane: plan / dev / review / optimize, guards, backends |
 | `runner/aca_sandbox.py` | Backend `aca-sandbox`: one ACA Sandbox per agent call |
 | `runner/telemetry.py`, `runner/foundry.py` | OTel spans → App Insights; Foundry External Agents, insights, issue |
-| `runner/Dockerfile` | Runner image (CLI + plugin + runner) |
+| `runner/Dockerfile` | Runner image (CLI + plugin + runner + gh) |
+| `runner/job.py`, `runner/github_app.py` | ACA job entrypoint for the job service; GitHub App installation tokens |
+| `mcp/agent_jobs.py`, `mcp/server.py`, `mcp/setup_secrets.py` | Job service: core + CLI, MCP tools, one-time credential setup ([README](mcp/README.md)) |
 | `evals/check.py`, `evals/replay.py`, `evals/lint_harness.py` | Eval checker, replay gate, harness lint |
 | `.github/actions/agent-setup/` | Runner setup per backend; installs the plugin from the pinned checkout |
 | `.github/workflows/agent-run.yml`, `agent-review.yml`, `agent-image.yml` | Reusable workflows (`workflow_call`) |
 | `.github/workflows/harness-optimize.yml` | Optimizer loop for this repo |
 | `.github/workflows/release.yml`, `ci.yml` | Release of all three artifacts; tests, lint, Terraform and image build (`az acr build --no-push`, only with Azure configured) |
-| `infra/terraform/modules/agent-sandbox`, `agent-observability` | Optional Azure modules ([README](infra/terraform/README.md)) |
+| `infra/terraform/modules/agent-sandbox`, `agent-observability`, `agent-jobs`; root `infra/terraform/agent-jobs` | Optional Azure modules ([README](infra/terraform/README.md)) |
 
 ## Consuming the harness
 
@@ -118,6 +120,10 @@ flowchart LR
 - **No token in the sandbox.** `COPILOT_GITHUB_TOKEN` is a sandbox-group secret; the egress proxy sets the `Authorization` header for `api.github.com` and `*.githubcopilot.com` only.
 - **Setup:** Terraform module `agent-sandbox`, then repo variables from `github_variables` (`AZURE_*`, `SANDBOX_*`), `SANDBOX_IMAGE` from `agent-image`, `AGENT_BACKEND=aca-sandbox`. Jobs run in the environment `agent-sandbox` (OIDC subject = the caller repo). `agent-image` builds on `<SANDBOX_ACR>/agent-harness-runner:<version>`; a consumer with another ACR runs `az acr import` first or passes `base-image`.
 - **Check:** `python3 runner/aca_sandbox.py probe`.
+
+## Job service (MCP)
+
+Starts runs without GitHub Actions, e.g. from an MCP client. `start_job(repo, task, harness_version?)` creates an issue and starts an execution of the ACA job `agent-jobs-runner` with the image `agent-harness-runner:<harness_version>` (default: this release). `runner/job.py` clones the repo with a GitHub App installation token, runs `run_agent.py plan`, then `dev` per task, and the PRs come from the App `agent-harness-bot`. Only allowlisted repos; the App is installed only there. `get_status` and `cancel` take the execution name. Setup and security model: [mcp/README.md](mcp/README.md). Not yet: hosted server with Entra auth.
 
 ## Observability and the optimizer loop
 

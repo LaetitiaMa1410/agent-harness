@@ -262,6 +262,8 @@ class Ops:
 
 
 def run_url() -> str:
+    if url := os.environ.get("AGENT_RUN_URL"):  # set by runner/job.py (ACA job execution)
+        return url
     s, r, i = (os.environ.get(k, "") for k in ("GITHUB_SERVER_URL", "GITHUB_REPOSITORY", "GITHUB_RUN_ID"))
     return f"{s}/{r}/actions/runs/{i}" if i else "(local run)"
 
