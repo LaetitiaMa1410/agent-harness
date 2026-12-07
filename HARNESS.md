@@ -52,13 +52,14 @@ The reusable workflows check out the harness at the caller's pinned ref (`job.wo
 | `runner/telemetry.py`, `runner/foundry.py` | OTel spans → App Insights; Foundry External Agents, insights, issue |
 | `runner/Dockerfile` | Runner image (CLI + plugin + runner + gh) |
 | `runner/job.py`, `runner/github_app.py` | ACA job entrypoint for the job service; GitHub App installation tokens |
-| `mcp/agent_jobs.py`, `mcp/server.py`, `mcp/setup_secrets.py`, `mcp/entra_auth.py`, `mcp/Dockerfile` | Job service: core + CLI, MCP tools, one-time credential setup, Entra token check and image of the hosted server ([README](mcp/README.md)) |
+| `mcp/agent_jobs.py`, `mcp/server.py`, `mcp/setup_secrets.py`, `mcp/entra_auth.py`, `mcp/Dockerfile` | Job service: core + CLI, MCP tools, one-time credential setup, Entra token check (own tenant + trusted apps of other tenants) and image of the hosted server ([README](mcp/README.md)) |
+| `cowork/` | Microsoft 365 Copilot Cowork plugin: skill `feature-request-handoff` + connector to the hosted MCP server, `build.py` packs the ZIP ([README](cowork/README.md)) |
 | `evals/check.py`, `evals/replay.py`, `evals/lint_harness.py` | Eval checker, replay gate, harness lint |
 | `.github/actions/agent-setup/` | Runner setup per backend; installs the plugin from the pinned checkout |
 | `.github/workflows/agent-run.yml`, `agent-review.yml`, `agent-image.yml` | Reusable workflows (`workflow_call`) |
 | `.github/workflows/harness-optimize.yml` | Optimizer loop for this repo |
 | `.github/workflows/release.yml`, `ci.yml` | Release of all three artifacts; tests, lint, Terraform and image build (`az acr build --no-push`, only with Azure configured) |
-| `infra/terraform/modules/agent-sandbox`, `agent-observability`, `agent-jobs`, `agent-jobs-mcp`; root `infra/terraform/agent-jobs` | Optional Azure modules ([README](infra/terraform/README.md)) |
+| `infra/terraform/modules/agent-sandbox`, `agent-observability`, `agent-jobs`, `agent-jobs-mcp`, `agent-jobs-mcp-tenant-app`; roots `infra/terraform/agent-jobs`, `infra/terraform/agent-jobs-tenant` | Optional Azure modules ([README](infra/terraform/README.md)) |
 
 ## Consuming the harness
 
@@ -123,7 +124,7 @@ flowchart LR
 
 ## Job service (MCP)
 
-Starts runs without GitHub Actions, e.g. from an MCP client. `start_job(repo, task, harness_version?)` creates an issue and starts an execution of the ACA job `agent-jobs-runner` with the image `agent-harness-runner:<harness_version>` (default: this release). `runner/job.py` clones the repo with a GitHub App installation token, runs `run_agent.py plan`, then `dev` per task, and the PRs come from the App `agent-harness-bot`. Only allowlisted repos; the App is installed only there. `get_status` and `cancel` take the execution name. Setup and security model: [mcp/README.md](mcp/README.md). Hosted: Container App `agent-jobs-mcp` (image `agent-harness-mcp:vX.Y.Z`), Entra token with scope `Jobs.Run` and app role `Jobs.Operator`; the app registration is prepared for OAuth connectors.
+Starts runs without GitHub Actions, e.g. from an MCP client. `start_job(repo, task, harness_version?)` creates an issue and starts an execution of the ACA job `agent-jobs-runner` with the image `agent-harness-runner:<harness_version>` (default: this release). `runner/job.py` clones the repo with a GitHub App installation token, runs `run_agent.py plan`, then `dev` per task, and the PRs come from the App `agent-harness-bot`. Only allowlisted repos; the App is installed only there. `get_status` and `cancel` take the execution name. Setup and security model: [mcp/README.md](mcp/README.md). Hosted: Container App `agent-jobs-mcp` (image `agent-harness-mcp:vX.Y.Z`), Entra token with scope `Jobs.Run` and app role `Jobs.Operator`; the app registration is prepared for OAuth connectors. Users of another tenant sign in with an app registration in their tenant that the server trusts in addition (`ENTRA_EXTRA_APPS`). Microsoft 365 Copilot Cowork reaches the server through the plugin in `cowork/`: it finds a feature request in mail, structures it and, after approval, calls `start_job`.
 
 ## Observability and the optimizer loop
 

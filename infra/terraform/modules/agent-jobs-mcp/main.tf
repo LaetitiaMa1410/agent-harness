@@ -152,6 +152,7 @@ resource "azurerm_container_app" "mcp" {
           AGENT_HARNESS_VERSION = var.runner_version
           AGENT_ALLOWED_REPOS   = join(" ", var.allowed_repos)
           AGENT_REQUESTED_BY    = var.requested_by
+          ENTRA_EXTRA_APPS      = join(" ", var.extra_entra_apps)
         }
         content {
           name  = env.key

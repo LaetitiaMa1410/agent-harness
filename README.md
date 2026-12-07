@@ -32,7 +32,7 @@ Details: [HARNESS.md](HARNESS.md). Evals: [evals/README.md](evals/README.md). Jo
 ## Development
 
 ```bash
-python3 -m pytest -q runner evals mcp # needs pytest, pyyaml, mcp/requirements.txt
+python3 -m pytest -q runner evals mcp cowork # needs pytest, pyyaml, mcp/requirements.txt
 python3 evals/lint_harness.py .       # plugin layout
 python3 evals/lint_harness.py ../consumer   # consumer layout
 terraform fmt -check -recursive infra/terraform

@@ -18,13 +18,14 @@ from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from agent_jobs import AgentJobs, JobError, Settings  # noqa: E402
-from entra_auth import EntraConfig, EntraTokenVerifier  # noqa: E402
+from entra_auth import EntraConfig, EntraTokenVerifier, extra_apps  # noqa: E402
 
 from mcp.server.auth.middleware.auth_context import get_access_token  # noqa: E402
 from mcp.server.auth.settings import AuthSettings  # noqa: E402
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 from mcp.server.transport_security import TransportSecuritySettings  # noqa: E402
+from mcp.types import ToolAnnotations  # noqa: E402
 
 log = logging.getLogger("agent-harness-jobs")
 INSTRUCTIONS = (
@@ -52,7 +53,9 @@ def caller() -> str | None:
 
 
 def register_tools(server: MCPServer) -> None:
-    @server.tool()
+    # Annotations: clients such as M365 Copilot Cowork ask the user to confirm tools that aren't read-only.
+    @server.tool(annotations=ToolAnnotations(title="Start agent job", read_only_hint=False, destructive_hint=False,
+                                             idempotent_hint=False, open_world_hint=True))
     def start_job(repo: str, task: str, harness_version: str | None = None) -> dict:
         """Start an agent run: task -> issue -> spec -> PRs in `repo`.
 
@@ -67,12 +70,13 @@ def register_tools(server: MCPServer) -> None:
                  result["issue"])
         return result
 
-    @server.tool()
+    @server.tool(annotations=ToolAnnotations(title="Agent job status", read_only_hint=True, open_world_hint=True))
     def get_status(job_id: str) -> dict:
         """Status of a run (Running, Succeeded, Failed, Stopped), its issue and the PRs it opened."""
         return call("get_status", job_id)
 
-    @server.tool()
+    @server.tool(annotations=ToolAnnotations(title="Cancel agent job", read_only_hint=False, destructive_hint=True,
+                                             idempotent_hint=True, open_world_hint=True))
     def cancel(job_id: str) -> dict:
         """Stop a running job. Branches and PRs it already pushed stay."""
         log.info("AUDIT caller=%s action=job.cancel job=%s", caller(), job_id)
@@ -88,7 +92,7 @@ def build(entra: EntraConfig | None = None, public_url: str | None = None) -> MC
         auth = AuthSettings(issuer_url=entra.issuer, resource_server_url=public_url,
                             required_scopes=[entra.full_scope], validate_token_resource=False)
         server = MCPServer("agent-harness-jobs", instructions=INSTRUCTIONS, auth=auth,
-                           token_verifier=EntraTokenVerifier(entra))
+                           token_verifier=EntraTokenVerifier(entra, extra_apps(os.environ.get("ENTRA_EXTRA_APPS"))))
     register_tools(server)
     return server
 

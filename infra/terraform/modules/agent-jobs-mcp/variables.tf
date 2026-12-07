@@ -57,6 +57,12 @@ variable "requested_by" {
   default     = "LaetitiaMa1410"
 }
 
+variable "extra_entra_apps" {
+  description = "App registrations of other tenants the server trusts in addition (ENTRA_EXTRA_APPS), as \"<tenant>:<client>\". See modules/agent-jobs-mcp-tenant-app."
+  type        = list(string)
+  default     = []
+}
+
 variable "user_object_ids" {
   description = "Entra users/groups that get the app role Jobs.Operator (only they can get a token)"
   type        = list(string)

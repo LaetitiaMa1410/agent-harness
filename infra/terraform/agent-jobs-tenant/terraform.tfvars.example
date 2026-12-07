@@ -1,0 +1,2 @@
+tenant_id       = "<other tenant id>"
+user_object_ids = ["<user object id>"] # AZURE_CONFIG_DIR=... az ad user show --id <upn> --query id -o tsv

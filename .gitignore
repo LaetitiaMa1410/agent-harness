@@ -7,3 +7,6 @@ __pycache__/
 .terraform.lock.hcl
 *.tfstate*
 terraform.tfvars
+
+# Cowork plugin packages (cowork/build.py)
+dist/
