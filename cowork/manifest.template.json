@@ -1,0 +1,33 @@
+{
+  "$$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.29/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.29",
+  "version": "${version}",
+  "id": "071c9b86-0f83-47c6-87a9-fa1a6d50fd17",
+  "developer": {
+    "name": "Agent Harness",
+    "websiteUrl": "https://github.com/LaetitiaMa1410/agent-harness",
+    "privacyUrl": "https://github.com/LaetitiaMa1410/agent-harness/blob/main/cowork/README.md#privacy",
+    "termsOfUseUrl": "https://github.com/LaetitiaMa1410/agent-harness/blob/main/LICENSE"
+  },
+  "icons": { "color": "color.png", "outline": "outline.png" },
+  "name": { "short": "Agent Harness", "full": "Agent Harness: hand feature requests to the agent team" },
+  "description": {
+    "short": "Hand a feature request to the agent harness.",
+    "full": "Finds a feature request in your mail, structures it (title, description, acceptance criteria) and, after your approval, starts an agent-harness job that turns it into a GitHub issue and a reviewed pull request."
+  },
+  "accentColor": "#0F6CBD",
+  "agentSkills": [ { "folder": "skills/feature-request-handoff" } ],
+  "agentConnectors": [
+    {
+      "id": "agent-harness-jobs",
+      "displayName": "Agent Harness Jobs",
+      "description": "Starts, tracks and cancels agent-harness runs (start_job, get_status, cancel).",
+      "toolSource": {
+        "remoteMcpServer": {
+          "mcpServerUrl": "${mcp_url}",
+          "authorization": { "type": "OAuthPluginVault", "referenceId": "${oauth_reference_id}" }
+        }
+      }
+    }
+  ]
+}

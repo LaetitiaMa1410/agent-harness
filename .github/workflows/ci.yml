@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q pytest==8.4.2 pyyaml==6.0.2 -r runner/requirements-job.txt -r mcp/requirements.txt
-      - run: python3 -m pytest -q runner evals mcp
+      - run: python3 -m pytest -q runner evals mcp cowork
       - run: python3 evals/lint_harness.py .
       - name: manifests are valid JSON with one version
         run: |
@@ -41,7 +41,7 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
       - run: terraform fmt -check -recursive infra/terraform
       - run: |
-          for m in infra/terraform/modules/*/ infra/terraform/agent-jobs/; do
+          for m in infra/terraform/modules/*/ infra/terraform/agent-jobs/ infra/terraform/agent-jobs-tenant/; do
             terraform -chdir="$m" init -backend=false -input=false >/dev/null && terraform -chdir="$m" validate
           done
 

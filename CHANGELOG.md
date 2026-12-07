@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.3.0
+
+Microsoft 365 Copilot Cowork and other tenants.
+
+- `mcp/entra_auth.py`: trusts app registrations of other tenants in addition (`ENTRA_EXTRA_APPS="<tenant>:<client> …"`). The token's `tid` + `aud` select the app; keys, issuer, audience, scope and role are checked against it. No multi-tenant app, no API key.
+- `mcp/server.py`: tool annotations (`get_status` read-only, `cancel` destructive), so clients such as Cowork ask before `start_job` and `cancel`.
+- `cowork/`: Cowork plugin package (manifest 1.29, skill `feature-request-handoff`, connector `agent-harness-jobs` with `OAuthPluginVault`), `build.py` builds the ZIP.
+- Terraform: module `agent-jobs-mcp-tenant-app` and root `agent-jobs-tenant` (app registration in another tenant); `extra_entra_apps` in `agent-jobs-mcp` and the root `agent-jobs`. CI validates the new root and runs the `cowork` tests.
+
 ## v1.2.0
 
 Hosted job service: the MCP server runs on ACA with Entra sign-in.

@@ -101,9 +101,9 @@ Other MCP clients send the same token as a bearer header:
   "headers": { "Authorization": "Bearer <token from az account get-access-token --scope api://<client>/Jobs.Run>" }, "tools": ["*"] } } }
 ```
 
-### Later: connectors with OAuth (Cowork, M365 Copilot)
+### Connectors with OAuth (Cowork, M365 Copilot)
 
-The app registration is prepared as OAuth client too; nothing else changes on the server.
+The app registration is also an OAuth client; nothing else changes on the server.
 
 | Step | Detail |
 |---|---|
@@ -113,6 +113,28 @@ The app registration is prepared as OAuth client too; nothing else changes on th
 | Consent | Users with the app role consent to `Jobs.Run` once (tenant policy permitting); an admin can grant tenant-wide consent instead. |
 | Who | Only users with the role `Jobs.Operator`; the repo allowlist still applies. |
 
+Microsoft 365 Copilot Cowork plugin (skill + this connector): [cowork/README.md](../cowork/README.md).
+
+### Other tenants (`ENTRA_EXTRA_APPS`)
+
+A user from another Entra tenant (for example a demo tenant with Cowork) signs in with an app registration **in their own tenant**. The server trusts it in addition to its own app; it is no multi-tenant app and there is no API key.
+
+| Piece | Detail |
+|---|---|
+| App in the other tenant | Root `infra/terraform/agent-jobs-tenant` (module `agent-jobs-mcp-tenant-app`): same scope `Jobs.Run`, app role `Jobs.Operator` (assigned to `user_object_ids`), v2 tokens, redirect URIs, Azure CLI pre-authorized. Output `tenant_app.extra_entra_app`. |
+| Server setting | `ENTRA_EXTRA_APPS="<tenant>:<client> …"` (space or comma separated). Terraform: `extra_entra_apps` in the root `agent-jobs`. |
+| Check per token | The unverified `tid` + `aud` select one trusted app; then signature (that tenant's keys), issuer, audience, tenant, scope and role are checked against **that** app. Any mismatch → `401`. |
+| Metadata | `/.well-known/oauth-protected-resource` still names only the server's own tenant. Clients of other tenants are configured with explicit URLs: `https://login.microsoftonline.com/<other tenant>/oauth2/v2.0/authorize` and `…/token`, scope `api://<other client>/Jobs.Run offline_access`. |
+| Audit | The log line and the issue carry the caller's `preferred_username`; the tenant id is in the claims. |
+
+Test with a token from the other tenant (separate az profile, so the default login stays):
+
+```bash
+AZURE_CONFIG_DIR=~/.azure-<tenant> az login --tenant <tenant> --allow-no-subscriptions --use-device-code
+MCP_TOKEN=$(AZURE_CONFIG_DIR=~/.azure-<tenant> az account get-access-token --scope api://<other client>/Jobs.Run --query accessToken -o tsv) \
+  .venv/bin/python mcp/remote.py tools
+```
+
 ## Files
 
 | File | What |
@@ -120,7 +142,7 @@ The app registration is prepared as OAuth client too; nothing else changes on th
 | `agent_jobs.py` | Core logic + CLI: validation, ARM calls, GitHub calls as the App |
 | `server.py` | MCP tools (SDK `mcp` 2.x, `MCPServer`); stdio, local HTTP or hosted with Entra |
 | `remote.py` | Shell client for the hosted server (token via `az`) |
-| `entra_auth.py` | Entra access token validation (`TokenVerifier`) for the hosted server |
+| `entra_auth.py` | Entra access token validation (`TokenVerifier`) for the hosted server, incl. trusted apps of other tenants |
 | `Dockerfile` | Image `agent-harness-mcp` (built with `az acr build`) |
 | `setup_secrets.py` | Local setup page: App manifest flow and PAT → job secrets |
 | `../runner/job.py` | Job entrypoint: clone as the App, `run_agent.py plan`, then `dev` per task |

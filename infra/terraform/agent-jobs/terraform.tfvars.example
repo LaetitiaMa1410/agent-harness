@@ -8,3 +8,4 @@ operator_object_ids = ["<your-user-object-id>"] # az ad signed-in-user show --qu
 # Hosted MCP server (modules/agent-jobs-mcp). Tag of agent-harness-mcp, built by release.yml.
 # mcp_version = "v1.2.0"
 # mcp_default_harness_version = "v1.1.0"
+# extra_entra_apps = ["<tenant>:<client>"] # from infra/terraform/agent-jobs-tenant (output tenant_app.extra_entra_app)

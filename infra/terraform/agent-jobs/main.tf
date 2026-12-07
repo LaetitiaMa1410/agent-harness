@@ -47,7 +47,7 @@ output "mcp_settings" {
 variable "mcp_version" {
   description = "Tag of <acr>/agent-harness-mcp (built by release.yml; must exist at apply time)"
   type        = string
-  default     = "v1.2.0"
+  default     = "v1.3.0"
 }
 
 variable "mcp_default_harness_version" {
@@ -60,6 +60,12 @@ variable "mcp_user_object_ids" {
   description = "Entra users/groups with the app role Jobs.Operator. Default: operator_object_ids"
   type        = list(string)
   default     = null
+}
+
+variable "extra_entra_apps" {
+  description = "Other tenants' app registrations the MCP server trusts (\"<tenant>:<client>\", output extra_entra_app of agent-jobs-tenant)"
+  type        = list(string)
+  default     = []
 }
 
 variable "oauth_redirect_uris" {
@@ -81,6 +87,7 @@ module "agent_jobs_mcp" {
   runner_version             = var.mcp_default_harness_version
   user_object_ids            = coalesce(var.mcp_user_object_ids, var.operator_object_ids)
   oauth_redirect_uris        = var.oauth_redirect_uris
+  extra_entra_apps           = var.extra_entra_apps
 }
 
 output "mcp_url" {
