@@ -10,6 +10,7 @@ copilot --agent agent-harness:planner
 
 # Job service: task -> ACA job -> PR, as MCP server or CLI (see mcp/README.md)
 #   python3 mcp/agent_jobs.py start --repo owner/repo --task "..."
+#   hosted on ACA with Entra sign-in: infra/terraform/agent-jobs (module agent-jobs-mcp)
 
 # Runner image in ACR (built by release.yml with az acr build), e.g. as an ACA job or sandbox:
 #   image   <SANDBOX_ACR>/agent-harness-runner:v1.1.0

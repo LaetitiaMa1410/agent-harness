@@ -53,6 +53,7 @@ resource "azurerm_container_app_job" "runner" {
   resource_group_name          = var.resource_group_name
   location                     = var.location
   container_app_environment_id = azurerm_container_app_environment.this.id
+  workload_profile_name        = "Consumption" # Azure sets it anyway; declared to avoid a diff
   replica_timeout_in_seconds   = var.replica_timeout_s
   replica_retry_limit          = 0
 
