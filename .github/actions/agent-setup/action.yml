@@ -1,0 +1,71 @@
+# Shared setup for agent jobs. Called by the reusable workflows after they checked out the
+# harness itself into `.agent-harness/` (next to the caller's checkout in the workspace root).
+# Backend `local`: Copilot CLI on this runner. Backend `aca-sandbox`: no CLI here; Azure OIDC
+# login + Sandbox SDK (the CLI and the plugin are baked into the runner image).
+name: agent-setup
+description: Prepare the runner for .agent-harness/runner/run_agent.py
+inputs:
+  backend:
+    description: local | aca-sandbox
+    default: local
+  harness-path:
+    description: Where the harness is checked out, relative to the workspace
+    default: .agent-harness
+  harness-version:
+    description: "Version for harness.version in traces: a tag, or job.workflow_ref (owner/repo/path@refs/tags/vX.Y.Z)"
+    default: ""
+  copilot-cli-version:
+    description: "@github/copilot version for the local backend (empty = latest)"
+    default: ""
+  azure-client-id:
+    default: ""
+  azure-tenant-id:
+    default: ""
+  azure-subscription-id:
+    default: ""
+  azure-login:
+    description: "true = Azure OIDC login even with backend local (Foundry + KQL)"
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v6
+      with:
+        python-version: "3.12"
+    - shell: bash  # the harness checkout must never count as an agent change
+      run: |
+        h="${HARNESS_PATH#./}"
+        echo "/.agent-run/" >> .git/info/exclude
+        if [ "$h" = . ] || [ -z "$h" ]; then h=""; else echo "/$h/" >> .git/info/exclude; fi
+        echo "HARNESS_ROOT=$GITHUB_WORKSPACE${h:+/$h}" >> "$GITHUB_ENV"
+        v="${HARNESS_VERSION##*@}"; v="${v#refs/tags/}"; v="${v#refs/heads/}"
+        echo "HARNESS_VERSION=$v" >> "$GITHUB_ENV"
+      env:
+        HARNESS_PATH: ${{ inputs.harness-path }}
+        HARNESS_VERSION: ${{ inputs.harness-version }}
+    - if: inputs.backend != 'aca-sandbox'
+      uses: actions/setup-node@v6
+      with:
+        node-version: "22"
+    - if: inputs.backend != 'aca-sandbox'
+      shell: bash  # CLI + the harness plugin from the pinned checkout (same version as the runner)
+      run: |
+        npm install -g "@github/copilot${CLI_VERSION:+@$CLI_VERSION}"
+        copilot plugin marketplace add "$HARNESS_ROOT"
+        copilot plugin install agent-harness@agent-harness
+      env:
+        CLI_VERSION: ${{ inputs.copilot-cli-version }}
+    - if: inputs.backend == 'aca-sandbox' || inputs.azure-login == 'true'
+      uses: azure/login@v2
+      with:
+        client-id: ${{ inputs.azure-client-id }}
+        tenant-id: ${{ inputs.azure-tenant-id }}
+        subscription-id: ${{ inputs.azure-subscription-id }}
+    - shell: bash
+      run: |
+        pip install -q -r "$HARNESS_ROOT/runner/requirements-obs.txt"
+        if [ "$BACKEND" = aca-sandbox ]; then pip install -q -r "$HARNESS_ROOT/runner/requirements-aca.txt"; fi
+      env:
+        BACKEND: ${{ inputs.backend }}
+    - shell: bash
+      run: git config --global user.name "agent-run[bot]" && git config --global user.email "agent-run@users.noreply.github.com"

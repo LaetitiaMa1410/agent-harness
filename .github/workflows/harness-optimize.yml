@@ -1,0 +1,156 @@
+# Optimizer loop for the harness itself (runs in this repo, not in consumers):
+# agent traces (App Insights) -> Foundry evals + replay of the consumers' eval cases -> "Harness verbessern"
+# issue -> harness-optimizer opens a PR that changes only harness_files (.github/agent-harness.yml)
+# -> CI -> a human merges -> release.yml publishes the next vX.Y.Z -> consumers bump their pin.
+#
+# Prepared, not yet active: needs the repo variables below (from `terraform output github_variables`
+# of infra/terraform/modules/agent-sandbox with this repo as an extra OIDC subject) and the
+# COPILOT_GITHUB_TOKEN / APPLICATIONINSIGHTS_CONNECTION_STRING secrets. Without
+# FOUNDRY_PROJECT_ENDPOINT the schedule run is skipped.
+name: harness-optimize
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"        # Mondays 06:00 UTC, over the last 7 days
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Look back this many days
+        default: "7"
+      consumers:
+        description: Space-separated consumer repos whose eval cases are replayed
+        default: ""
+      insights_only:
+        description: Only write insights and the issue, no harness PR
+        type: boolean
+        default: false
+      force:
+        description: Open the issue even without candidates
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: harness-optimize
+  cancel-in-progress: false
+
+env:
+  AGENT_BACKEND: ${{ vars.AGENT_BACKEND || 'local' }}
+  CONSUMERS: ${{ inputs.consumers || vars.HARNESS_CONSUMERS || 'LaetitiaMa1410/claude-apps-gateway-azure' }}
+  FOUNDRY_PROJECT_ENDPOINT: ${{ vars.FOUNDRY_PROJECT_ENDPOINT }}
+  FOUNDRY_JUDGE_DEPLOYMENT: ${{ vars.FOUNDRY_JUDGE_DEPLOYMENT }}
+  FOUNDRY_EVAL_SOURCE: ${{ vars.FOUNDRY_EVAL_SOURCE || 'jsonl' }}
+  LOG_ANALYTICS_WORKSPACE: ${{ vars.LOG_ANALYTICS_WORKSPACE }}
+  AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  SANDBOX_RG: ${{ vars.SANDBOX_RG }}
+  SANDBOX_GROUP: ${{ vars.SANDBOX_GROUP }}
+  SANDBOX_REGION: ${{ vars.SANDBOX_REGION }}
+  SANDBOX_IMAGE: ${{ vars.SANDBOX_IMAGE }}
+  SANDBOX_UAMI_CLIENT_ID: ${{ vars.SANDBOX_UAMI_CLIENT_ID }}
+
+jobs:
+  insights:
+    if: github.event_name == 'workflow_dispatch' || vars.FOUNDRY_PROJECT_ENDPOINT != ''
+    runs-on: ubuntu-latest
+    environment: agent-sandbox  # OIDC subject of the Azure federated credential
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write            # open/comment the harness:insights issue
+      id-token: write          # Azure OIDC login (Foundry evals, KQL)
+    outputs:
+      issue: ${{ steps.issue.outputs.issue }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: checkout consumers (read-only, for the replay eval)
+        run: |
+          repos=""
+          for r in $CONSUMERS; do
+            d=".consumers/${r//\//__}"
+            git clone -q "https://github.com/$r.git" "$d"
+            repos="$repos $PWD/$d"
+          done
+          echo "/.consumers/" >> .git/info/exclude
+          echo "AGENT_REPLAY_REPOS=${repos# }" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/agent-setup
+        with:
+          backend: aca-sandbox   # no Copilot CLI needed here; Azure login + SDKs only
+          harness-path: .
+          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: insights (Foundry eval + App Insights metrics + replay eval over the consumers)
+        run: python3 runner/foundry.py insights --days "$DAYS"
+        env:
+          DAYS: ${{ inputs.days || '7' }}
+      - id: issue
+        name: harness:insights issue
+        run: python3 runner/foundry.py issue ${FORCE:+--force}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force && 'yes' || '' }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: harness-insights
+          path: .agent-run/
+          if-no-files-found: ignore
+          include-hidden-files: true
+
+  optimize:
+    needs: insights
+    if: needs.insights.outputs.issue != '' && !inputs.insights_only
+    runs-on: ubuntu-latest
+    environment: agent-sandbox
+    timeout-minutes: 40
+    permissions:
+      contents: write          # push harness/issue-N
+      pull-requests: write     # open the harness PR
+      issues: write            # status comments, labels
+      actions: write           # dispatch ci.yml when no AGENT_PR_TOKEN is set
+      copilot-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: checkout consumers (read-only, for the replay gate)
+        run: |
+          repos=""
+          for r in $CONSUMERS; do
+            d=".consumers/${r//\//__}"
+            git clone -q "https://github.com/$r.git" "$d"
+            repos="$repos $PWD/$d"
+          done
+          echo "/.consumers/" >> .git/info/exclude
+          echo "AGENT_REPLAY_REPOS=${repos# }" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/agent-setup
+        with:
+          backend: ${{ env.AGENT_BACKEND }}
+          harness-path: .
+          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: harness-optimizer
+        run: python3 runner/run_agent.py optimize --issue "$ISSUE"
+        env:
+          ISSUE: ${{ needs.insights.outputs.issue }}
+          GITHUB_TOKEN: ${{ github.token }}
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          APPLICATIONINSIGHTS_CONNECTION_STRING: ${{ secrets.APPLICATIONINSIGHTS_CONNECTION_STRING }}
+          AGENT_PR_TOKEN: ${{ secrets.AGENT_PR_TOKEN }}
+      - name: delete leftover sandboxes
+        if: always() && env.AGENT_BACKEND == 'aca-sandbox'
+        run: python3 runner/aca_sandbox.py cleanup
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: optimizer-transcript
+          path: .agent-run/
+          if-no-files-found: ignore
+          include-hidden-files: true

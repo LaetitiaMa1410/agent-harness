@@ -1,0 +1,8 @@
+__pycache__/
+.pytest_cache/
+.agent-run/
+.agent-harness/
+.consumers/
+.terraform/
+.terraform.lock.hcl
+*.tfstate*

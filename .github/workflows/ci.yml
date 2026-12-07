@@ -1,0 +1,70 @@
+# Harness CI: unit tests, plugin/frontmatter lint, Terraform module checks. Also the gate for
+# harness-optimizer PRs (the runner dispatches this file by name).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -q pytest==8.4.2 pyyaml==6.0.2
+      - run: python3 -m pytest -q runner evals
+      - run: python3 evals/lint_harness.py .
+      - name: manifests are valid JSON with one version
+        run: |
+          p=$(jq -r .version plugin.json); m=$(jq -r '.plugins[0].version' .github/plugin/marketplace.json)
+          [ "$p" = "$m" ] || { echo "::error::plugin.json $p != marketplace.json $m"; exit 1; }
+
+  terraform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive infra/terraform
+      - run: |
+          for m in infra/terraform/modules/*/; do
+            terraform -chdir="$m" init -backend=false -input=false >/dev/null && terraform -chdir="$m" validate
+          done
+
+  image:
+    # Validates the runner image with `az acr build --no-push` (no Docker on the runner).
+    # Runs only when Azure is configured (repo variable SANDBOX_ACR) and not for fork PRs.
+    if: vars.SANDBOX_ACR != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: agent-sandbox
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: runner image builds and has the plugin
+        env:
+          ACR: ${{ vars.SANDBOX_ACR }}
+        run: az acr build -r "${ACR%%.*}" -f runner/Dockerfile --build-arg HARNESS_VERSION=ci --no-push -t agent-harness-runner:ci .

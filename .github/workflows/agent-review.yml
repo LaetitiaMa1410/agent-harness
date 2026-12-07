@@ -1,0 +1,99 @@
+# Reusable: advisory review of agent PRs. Reviewer always, security when sensitive paths change
+# (security_paths in the caller's .github/agent-harness.yml). Posts a PR review comment; never approves.
+#
+# Caller (must be named .github/workflows/agent-review.yml: the runner dispatches it by file name):
+#   on:
+#     pull_request: { types: [opened, synchronize, reopened, ready_for_review] }
+#     workflow_dispatch: { inputs: { pr: { description: PR number, required: true } } }
+#   permissions: {}
+#   jobs:
+#     review:
+#       if: >-
+#         github.event_name == 'workflow_dispatch' ||
+#         (startsWith(github.head_ref, 'agent/') &&
+#          github.event.pull_request.head.repo.full_name == github.repository &&
+#          !github.event.pull_request.draft)
+#       uses: LaetitiaMa1410/agent-harness/.github/workflows/agent-review.yml@v1.0.0
+#       with: { pr: "${{ github.event.pull_request.number || inputs.pr }}" }
+#       permissions: { contents: read, pull-requests: write, copilot-requests: write, id-token: write }
+#       secrets: inherit
+name: agent-review
+
+on:
+  workflow_call:
+    inputs:
+      pr:
+        description: PR number
+        type: string
+        required: true
+      backend:
+        description: "local | aca-sandbox (empty = repo variable AGENT_BACKEND, else local)"
+        type: string
+        default: ""
+      copilot-cli-version:
+        type: string
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: agent-review-${{ inputs.pr }}
+  cancel-in-progress: true
+
+env:
+  AGENT_BACKEND: ${{ inputs.backend || vars.AGENT_BACKEND || 'local' }}
+  AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  SANDBOX_RG: ${{ vars.SANDBOX_RG }}
+  SANDBOX_GROUP: ${{ vars.SANDBOX_GROUP }}
+  SANDBOX_REGION: ${{ vars.SANDBOX_REGION }}
+  SANDBOX_IMAGE: ${{ vars.SANDBOX_IMAGE }}
+  SANDBOX_UAMI_CLIENT_ID: ${{ vars.SANDBOX_UAMI_CLIENT_ID }}
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    environment: agent-sandbox  # OIDC subject of the Azure federated credential
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write     # post the review comment
+      copilot-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: checkout harness (pinned by the caller's uses:@ref)
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .agent-harness
+          persist-credentials: false
+      - uses: ./.agent-harness/.github/actions/agent-setup
+        with:
+          backend: ${{ env.AGENT_BACKEND }}
+          harness-version: ${{ job.workflow_ref }}
+          copilot-cli-version: ${{ inputs.copilot-cli-version }}
+          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: reviewer (+ security)
+        run: python3 "$HARNESS_ROOT/runner/run_agent.py" review --pr "$PR"
+        env:
+          PR: ${{ inputs.pr }}
+          GITHUB_TOKEN: ${{ github.token }}
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          APPLICATIONINSIGHTS_CONNECTION_STRING: ${{ secrets.APPLICATIONINSIGHTS_CONNECTION_STRING }}
+      - name: delete leftover sandboxes
+        if: always() && env.AGENT_BACKEND == 'aca-sandbox'
+        run: python3 "$HARNESS_ROOT/runner/aca_sandbox.py" cleanup
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: review-transcript
+          path: .agent-run/
+          if-no-files-found: ignore
+          include-hidden-files: true

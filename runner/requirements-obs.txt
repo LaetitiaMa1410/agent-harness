@@ -1,0 +1,8 @@
+# Phase 3 observability: export agent spans to App Insights (runner/telemetry.py) and
+# Foundry External Agents / evals (runner/foundry.py). Without them the runner still works (no telemetry).
+opentelemetry-sdk==1.45.2
+azure-monitor-opentelemetry-exporter==1.0.0b59
+azure-ai-projects==2.11.0
+azure-identity==1.27.0
+openai==3.58.0
+pyyaml==6.0.2  # evals/replay.py (insights) and the optimizer guard

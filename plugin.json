@@ -1,0 +1,12 @@
+{
+  "name": "agent-harness",
+  "description": "Agent harness for spec-driven delivery: planner, dev, tester, reviewer, security and harness-optimizer agents plus process skills (write-spec, plan-feature, review-pr, eval-case, improve-harness).",
+  "version": "1.0.0",
+  "author": { "name": "LaetitiaMa1410" },
+  "homepage": "https://github.com/LaetitiaMa1410/agent-harness",
+  "repository": "https://github.com/LaetitiaMa1410/agent-harness",
+  "license": "MIT",
+  "keywords": ["agents", "harness", "spec-driven", "evals"],
+  "agents": "agents/",
+  "skills": "skills/"
+}
