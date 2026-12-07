@@ -1,0 +1,22 @@
+# Runner config for the harness repo itself (used by harness-optimize.yml).
+# The optimizer may only change the harness content of the plugin; runner, eval gate, workflows,
+# manifests and Terraform stay human-only.
+opt_max_files: 8
+harness_files:
+  - agents/
+  - skills/
+  - templates/
+  - evals/README.md
+  - HARNESS.md
+protected:
+  - .github/
+  - runner/
+  - evals/
+  - infra/
+  - plugin.json
+  - HARNESS.md
+security_paths:
+  - runner/
+  - infra/
+  - .github/
+  - agents/security.agent.md

@@ -1,0 +1,38 @@
+# Copy to .github/agent-harness.yml in a consumer repo. Every key is optional; omitted keys keep the
+# runner defaults (runner/run_agent.py DEFAULTS). Unknown keys are an error.
+# Example values: LaetitiaMa1410/claude-apps-gateway-azure.
+
+# Planner may emit at most this many tasks; a dev agent may change at most max_files files per task.
+max_tasks: 5
+max_files: 15
+# harness-optimizer: max files per PR.
+opt_max_files: 8
+
+# Delivery agents (dev) never change these paths.
+protected:
+  - .github/
+  - AGENTS.md
+  - HARNESS.md
+  - evals/
+  - .agent-harness/
+  - runner/
+
+# The only files the harness-optimizer may change in this repo (layer b + c).
+# The eval gate itself (evals/golden/), workflows and product code stay human-only.
+harness_files:
+  - AGENTS.md
+  - .github/copilot-instructions.md
+  - .github/skills/
+  - .github/instructions/
+  - evals/cases/
+  - evals/README.md
+
+# A PR touching one of these paths also gets the security agent.
+security_paths:
+  - admin/
+  - infra/
+  - jobs/
+  - gateway.yaml
+  - Dockerfile
+  - .github/workflows/
+  - runner/

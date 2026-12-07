@@ -1,0 +1,73 @@
+# Reusable: build the ACA Sandbox image for a consumer in its ACR (`az acr build` via OIDC, no Docker).
+# The image is the released harness runner image (CLI + plugin + runner, same version, from the same
+# ACR; other registries: `az acr import` it first or pass base-image) plus the
+# consumer's test dependencies, because sandbox egress is default-deny (no PyPI at run time).
+# After a build, set repo variable SANDBOX_IMAGE to the printed reference.
+#
+# Caller:
+#   on: { workflow_dispatch: {} }
+#   permissions: {}
+#   jobs:
+#     build:
+#       uses: LaetitiaMa1410/agent-harness/.github/workflows/agent-image.yml@v1.0.0
+#       with: { requirements: runner/sandbox/requirements.txt }
+#       permissions: { contents: read, id-token: write }
+name: agent-image
+
+on:
+  workflow_call:
+    inputs:
+      requirements:
+        description: Optional pip requirements file in the caller repo, baked into the image
+        type: string
+        default: ""
+      base-image:
+        description: "Runner image (empty = <SANDBOX_ACR>/agent-harness-runner:<harness version>, pushed there by the harness release)"
+        type: string
+        default: ""
+    outputs:
+      image:
+        value: ${{ jobs.build.outputs.image }}
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment: agent-sandbox
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write          # Azure OIDC login
+    outputs:
+      image: ${{ steps.build.outputs.image }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - id: build
+        name: build and push (az acr build)
+        env:
+          ACR: ${{ vars.SANDBOX_ACR }}
+          REQS: ${{ inputs.requirements }}
+          BASE: ${{ inputs.base-image }}
+          WF_REF: ${{ job.workflow_ref }}
+        run: |
+          v="${WF_REF##*@}"; v="${v#refs/tags/}"; v="${v#refs/heads/}"
+          base="${BASE:-${ACR}/agent-harness-runner:${v}}"
+          tag="harness-${v//\//-}-${GITHUB_SHA::7}"
+          ctx=$(mktemp -d)
+          { echo "FROM ${base}"
+            if [ -n "$REQS" ]; then
+              cp "$REQS" "$ctx/requirements.txt"
+              echo "COPY requirements.txt /tmp/consumer-requirements.txt"
+              echo "RUN pip3 install --no-cache-dir --break-system-packages -r /tmp/consumer-requirements.txt"
+            fi; } > "$ctx/Dockerfile"
+          az acr build -r "${ACR%%.*}" -t "agent:${tag}" "$ctx"
+          echo "image=${ACR}/agent:${tag}" >> "$GITHUB_OUTPUT"
+          echo "Image: \`${ACR}/agent:${tag}\` (from \`${base}\`) → set repo variable SANDBOX_IMAGE" >> "$GITHUB_STEP_SUMMARY"

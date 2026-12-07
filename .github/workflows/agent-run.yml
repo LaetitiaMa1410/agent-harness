@@ -1,0 +1,158 @@
+# Reusable: issue labeled `agent:run` -> planner writes the spec -> one dev agent per task opens a PR.
+# Orchestration lives in runner/run_agent.py; this file only provides the runner, tokens and guards.
+#
+# Caller (in the consumer repo, e.g. .github/workflows/agent-run.yml):
+#   on: { issues: { types: [labeled] } }
+#   permissions: {}
+#   jobs:
+#     run:
+#       if: github.event.label.name == 'agent:run' && !github.event.issue.pull_request
+#       uses: LaetitiaMa1410/agent-harness/.github/workflows/agent-run.yml@v1.0.0
+#       permissions: { contents: write, pull-requests: write, issues: write, actions: write, copilot-requests: write, id-token: write }
+#       secrets: inherit
+#
+# Limits and paths come from the caller's .github/agent-harness.yml (see templates/agent-harness.yml).
+# `vars.*` and the `agent-sandbox` environment are the caller's (OIDC subject = caller repo).
+name: agent-run
+
+on:
+  workflow_call:
+    inputs:
+      backend:
+        description: "local | aca-sandbox (empty = repo variable AGENT_BACKEND, else local)"
+        type: string
+        default: ""
+      max-ai-credits:
+        description: Optional per-agent-call credit cap (copilot --max-ai-credits)
+        type: string
+        default: ""
+      copilot-cli-version:
+        description: "@github/copilot version for the local backend (empty = latest)"
+        type: string
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: agent-run-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+env:
+  AGENT_BACKEND: ${{ inputs.backend || vars.AGENT_BACKEND || 'local' }}
+  AGENT_MAX_AI_CREDITS: ${{ inputs.max-ai-credits }}
+  AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  SANDBOX_RG: ${{ vars.SANDBOX_RG }}
+  SANDBOX_GROUP: ${{ vars.SANDBOX_GROUP }}
+  SANDBOX_REGION: ${{ vars.SANDBOX_REGION }}
+  SANDBOX_IMAGE: ${{ vars.SANDBOX_IMAGE }}
+  SANDBOX_UAMI_CLIENT_ID: ${{ vars.SANDBOX_UAMI_CLIENT_ID }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    environment: agent-sandbox  # OIDC subject of the Azure federated credential
+    timeout-minutes: 30
+    permissions:
+      contents: write          # push agent/issue-N-spec
+      issues: write            # comments, remove the trigger label
+      copilot-requests: write  # Copilot CLI via GITHUB_TOKEN (if no COPILOT_GITHUB_TOKEN secret)
+      id-token: write          # Azure OIDC login (aca-sandbox backend only)
+    outputs:
+      tasks: ${{ steps.plan.outputs.tasks }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: checkout harness (pinned by the caller's uses:@ref)
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .agent-harness
+          persist-credentials: false
+      - uses: ./.agent-harness/.github/actions/agent-setup
+        with:
+          backend: ${{ env.AGENT_BACKEND }}
+          harness-version: ${{ job.workflow_ref }}
+          copilot-cli-version: ${{ inputs.copilot-cli-version }}
+          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - id: plan
+        name: planner
+        run: python3 "$HARNESS_ROOT/runner/run_agent.py" plan --issue "$ISSUE" --actor "$ACTOR"
+        env:
+          ISSUE: ${{ github.event.issue.number }}
+          ACTOR: ${{ github.event.sender.login }}
+          GITHUB_TOKEN: ${{ github.token }}
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          APPLICATIONINSIGHTS_CONNECTION_STRING: ${{ secrets.APPLICATIONINSIGHTS_CONNECTION_STRING }}
+      - name: delete leftover sandboxes
+        if: always() && env.AGENT_BACKEND == 'aca-sandbox'
+        run: python3 "$HARNESS_ROOT/runner/aca_sandbox.py" cleanup
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: planner-transcript
+          path: .agent-run/
+          if-no-files-found: ignore
+          include-hidden-files: true
+
+  dev:
+    needs: plan
+    if: needs.plan.outputs.tasks != '' && needs.plan.outputs.tasks != '[]'
+    runs-on: ubuntu-latest
+    environment: agent-sandbox
+    timeout-minutes: 45
+    strategy:
+      fail-fast: true          # tasks are stacked: Tk builds on T(k-1)
+      max-parallel: 1
+      matrix:
+        task: ${{ fromJSON(needs.plan.outputs.tasks) }}
+    permissions:
+      contents: write          # push agent/issue-N-tK
+      pull-requests: write     # open the PR
+      issues: write            # stop comments
+      actions: write           # dispatch the caller's ci.yml / agent-review.yml when no AGENT_PR_TOKEN is set
+      copilot-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: checkout harness (pinned by the caller's uses:@ref)
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .agent-harness
+          persist-credentials: false
+      - uses: ./.agent-harness/.github/actions/agent-setup
+        with:
+          backend: ${{ env.AGENT_BACKEND }}
+          harness-version: ${{ job.workflow_ref }}
+          copilot-cli-version: ${{ inputs.copilot-cli-version }}
+          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: dev agent
+        run: python3 "$HARNESS_ROOT/runner/run_agent.py" dev --issue "$ISSUE" --task "$TASK"
+        env:
+          ISSUE: ${{ github.event.issue.number }}
+          TASK: ${{ matrix.task }}
+          GITHUB_TOKEN: ${{ github.token }}
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          APPLICATIONINSIGHTS_CONNECTION_STRING: ${{ secrets.APPLICATIONINSIGHTS_CONNECTION_STRING }}
+          AGENT_PR_TOKEN: ${{ secrets.AGENT_PR_TOKEN }}
+      - name: delete leftover sandboxes
+        if: always() && env.AGENT_BACKEND == 'aca-sandbox'
+        run: python3 "$HARNESS_ROOT/runner/aca_sandbox.py" cleanup
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dev-transcript-${{ matrix.task }}
+          path: .agent-run/
+          if-no-files-found: ignore
+          include-hidden-files: true
