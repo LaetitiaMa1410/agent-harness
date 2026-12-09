@@ -17,7 +17,8 @@ Foundry's trace data source (`azure_ai_traces`, preview) currently fails in this
 ("ACA session initiation failed"), so by default the traces are read via KQL and sent as
 JSONL items; `--source traces` (or FOUNDRY_EVAL_SOURCE=traces) switches once it works.
 
-Env: FOUNDRY_PROJECT_ENDPOINT, FOUNDRY_JUDGE_DEPLOYMENT, LOG_ANALYTICS_WORKSPACE.
+Env: FOUNDRY_PROJECT_ENDPOINT, FOUNDRY_JUDGE_DEPLOYMENT, LOG_ANALYTICS_WORKSPACE,
+FOUNDRY_EVAL_RUN_NAME (optional name of the Foundry eval run; default "harness <version> <time>").
 Auth: DefaultAzureCredential and `az` (azure/login OIDC in Actions, az login locally).
 """
 from __future__ import annotations
@@ -132,7 +133,8 @@ def judge_eval(items: list[dict], source: str, days: int) -> dict:
                    "type": "object", "required": ["query", "response"],
                    "properties": {k: {"type": "string"} for k in ("query", "response", "agent", "trace_id", "outcome")}}})
         ev = oai.evals.create(name=name, data_source_config=cfg, testing_criteria=criteria)
-    run_name = f"harness {harness_version()} {time.strftime('%Y-%m-%d %H:%M')}"
+    run_name = (os.environ.get("FOUNDRY_EVAL_RUN_NAME")
+                or f"harness {harness_version()} {time.strftime('%Y-%m-%d %H:%M')}")
     ds = ({"type": "azure_ai_traces", "lookback_hours": days * 24, "max_traces": len(items) or 20}
           if source == "traces" else
           {"type": "jsonl", "source": {"type": "file_content", "content": [{"item": i} for i in items]}})

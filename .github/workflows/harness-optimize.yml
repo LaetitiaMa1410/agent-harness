@@ -28,6 +28,9 @@ on:
         description: Open the issue even without candidates
         type: boolean
         default: false
+      run_name:
+        description: Name of the Foundry eval run (empty = "harness <version> <time>")
+        default: ""
 
 permissions: {}
 
@@ -71,7 +74,10 @@ jobs:
           repos=""
           for r in $CONSUMERS; do
             d=".consumers/${r//\//__}"
-            git clone -q "https://github.com/$r.git" "$d"
+            if ! git clone -q "https://github.com/$r.git" "$d"; then
+              echo "::warning::cannot clone $r (private without token?), skipping it"
+              continue
+            fi
             repos="$repos $PWD/$d"
           done
           echo "/.consumers/" >> .git/info/exclude
@@ -87,6 +93,7 @@ jobs:
         run: python3 runner/foundry.py insights --days "$DAYS"
         env:
           DAYS: ${{ inputs.days || '7' }}
+          FOUNDRY_EVAL_RUN_NAME: ${{ inputs.run_name }}
       - id: issue
         name: harness:insights issue
         run: python3 runner/foundry.py issue ${FORCE:+--force}
